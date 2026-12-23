@@ -1,0 +1,24 @@
+[project]
+name = "drf-ecommerce"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Igor Ivashkin", email = "Igor7.0@inbox.ru" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "django>=6.1.4",
+    "djangorestframework>=3.18.3",
+    "python-dotenv>=1.2.4",
+]
+
+[tool.uv]
+package = false
+
+#[project.scripts]
+#drf-ecommerce = "drf_ecommerce:main"
+
+#[build-system]
+#requires = ["uv_build>=0.12.3,<0.13.0"]
+#build-backend = "uv_build"
