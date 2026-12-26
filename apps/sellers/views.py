@@ -5,6 +5,8 @@ from rest_framework import status
 
 from .models import Seller
 from .serializers import SellerSerializer
+from ..shop.models import Category, Product
+from ..shop.serializers import ProductSerializer, CreateProductSerializer
 
 tags = ['Sellers']
 
@@ -30,3 +32,51 @@ class SellersView(APIView):
             return Response(data=serializer.data, status=status.HTTP_201_CREATED)
         else:
             return Response(data=serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class SellerProductsView(APIView):
+    serializer_class = ProductSerializer
+
+    @extend_schema(
+        summary="Seller Products Fetch",
+        description="""
+        This endpoint returns all products from a seller.
+        Products can be filtered by name, sizes or colors.
+        """,
+        tags=tags,
+    )
+    def get(self, request, *args, **kwargs):
+        seller = Seller.objects.get_or_none(user=request.user, is_approved=True)
+        if not seller:
+            return Response(data={"message": "Access is denied"}, status=status.HTTP_403_FORBIDDEN)
+        products = Product.objects.select_related("category", "seller", "seller__user").filter(seller=seller)
+        serializer = self.serializer_class(products, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary="Create a product",
+        description="""
+        This endpoint allows a seller to create a product.
+        """,
+        tags=tags,
+        request=CreateProductSerializer,
+        responses=ProductSerializer,
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = CreateProductSerializer(data=request.data)
+        seller = Seller.objects.get_or_none(user=request.user, is_approved=True)
+        if not seller:
+            return Response(data={"message": "Access is denied"}, status=status.HTTP_403_FORBIDDEN)
+        if serializer.is_valid():
+            data = serializer.validated_data
+            category_slug = data.pop("category_slug", None)
+            category = Category.objects.get_or_none(slug=category_slug)
+            if not category:
+                return Response(data={"message": "Category does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+            data['category'] = category
+            data['seller'] = seller
+            new_prod = Product.objects.create(**data)
+            serializer = ProductSerializer(new_prod)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        else:
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
