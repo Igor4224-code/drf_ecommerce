@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth.password_validation import validate_password
 
 from .models import User
@@ -21,3 +22,18 @@ class CreateUserSerializer(serializers.ModelSerializer):
         user.set_password(validated_data['password'])
         user.save()
         return user
+
+
+class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user: User):
+        token = super().get_token(user)
+
+        # Добавляем пользовательские данные в полезную нагрузку
+        if user.is_staff:
+            token['group'] = 'admin'
+        else:
+            token['group'] = 'user'
+            token['role'] = user.account_type
+
+        return token
