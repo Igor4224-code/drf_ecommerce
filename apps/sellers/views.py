@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+from ..common.utils import set_dict_attr
 from .models import Seller
 from .serializers import SellerSerializer
 from ..shop.models import Category, Product
@@ -36,6 +37,10 @@ class SellersView(APIView):
 
 class SellerProductsView(APIView):
     serializer_class = ProductSerializer
+
+    def get_object(self, slug):
+        product = Product.objects.get_or_none(slug=slug)
+        return product
 
     @extend_schema(
         summary="Seller Products Fetch",
@@ -80,3 +85,53 @@ class SellerProductsView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         else:
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @extend_schema(
+        summary="Update a product",
+        description="""
+        This endpoint allows a seller to update a product.
+        """,
+        tags=tags,
+    )
+    def put(self, request, *args, **kwargs):
+        serializer = CreateProductSerializer(data=request.data, partial=True)
+        product = self.get_object(slug=kwargs.get("slug"))
+        if not product:
+            return Response(data={"message": "Product does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        seller = Seller.objects.get_or_none(user=request.user, is_approved=True)
+        if not seller or product.seller != seller:
+            return Response({"message": "Access is denied"}, status=status.HTTP_403_FORBIDDEN)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        data = serializer.validated_data
+        price_current = data.get("price_current", None)
+        if price_current is not None and product.price_current != price_current:
+            product.price_old = product.price_current
+            product.price_current = price_current
+        category_slug = data.pop("category_slug", None)
+        if category_slug:
+            category = Category.objects.get_or_none(slug=category_slug)
+            if not category:
+                return Response(data={"message": "Category does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+            product.category = category
+        product = set_dict_attr(product, data)
+        product.save()
+        serializer = ProductSerializer(product)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary="Delete a product",
+        description="""
+        This endpoint allows a seller to delete a product.
+        """,
+        tags=tags,
+    )
+    def delete(self, request, *args, **kwargs):
+        product = self.get_object(slug=kwargs.get("slug"))
+        if not product:
+            return Response(data={"message": "Product does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        seller = Seller.objects.get_or_none(user=request.user, is_approved=True)
+        if not seller or product.seller != seller:
+            return Response({"message": "Access is denied"}, status=status.HTTP_403_FORBIDDEN)
+        product.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
