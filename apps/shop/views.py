@@ -3,8 +3,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
-from .models import Category
-from .serializers import CategorySerializer
+from .models import Category, Product
+from .serializers import CategorySerializer, ProductSerializer
+from ..sellers.models import Seller
 
 tags = ["Shop"]
 
@@ -39,3 +40,82 @@ class CategoriesView(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         else:
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ProductsByCategoryView(APIView):
+    serializer_class = ProductSerializer
+
+    @extend_schema(
+        operation_id="category_products",
+        summary="Category Products Fetch",
+        description="""
+        This endpoint returns all products in a particular category.
+        """,
+        tags=tags
+    )
+    def get(self, request, *args, **kwargs):
+        category = Category.objects.get_or_none(slug=kwargs.get("slug"))
+        if not category:
+            return Response(data={"message": "Category does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        products = Product.objects.select_related("category", "seller", "seller__user").filter(category=category)
+        serializer = self.serializer_class(products, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+class ProductsView(APIView):
+    serializer_class = ProductSerializer
+
+    @extend_schema(
+        operation_id="all_products",
+        summary="Products Fetch",
+        description="""
+        This endpoint returns all products.
+        """,
+        tags=tags
+    )
+    def get(self, request, *args, **kwargs):
+        products = Product.objects.select_related("category", "seller", "seller__user").all()
+        serializer = self.serializer_class(products, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+class ProductsBySellerView(APIView):
+    serializer_clas = ProductSerializer
+
+    @extend_schema(
+        summary="Seller Products Fetch",
+        description="""
+        This endpoint returns all products in a particular seller.
+        """,
+        tags=tags
+    )
+    def get(self, request, *args, **kwargs):
+        seller = Seller.objects.get_or_none(slug=kwargs.get("slug"))
+        if not seller:
+            return Response(data={"message": "Seller does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        products = Product.objects.select_related("category", "seller", "seller__user").filter(seller=seller)
+        serializer = self.serializer_class(products, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+class ProductView(APIView):
+    serializer_class = ProductSerializer
+
+    def get_object(self,slug):
+        product = Product.objects.get_or_none(slug=slug)
+        return product
+
+    @extend_schema(
+        operation_id="product_detail",
+        summary="Product Details Fetch",
+        description="""
+        This endpoint returns the details for a product via the slug.
+        """,
+        tags=tags
+    )
+    def get(self, request, *args, **kwargs):
+        product = self.get_object(kwargs.get("slug"))
+        if not product:
+            return Response(data={"message": "Product does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = self.serializer_class(product)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
