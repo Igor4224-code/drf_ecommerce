@@ -7,7 +7,8 @@ from ..common.utils import set_dict_attr
 from .models import Seller
 from .serializers import SellerSerializer
 from ..shop.models import Category, Product
-from ..shop.serializers import ProductSerializer, CreateProductSerializer
+from ..shop.serializers import ProductSerializer, CreateProductSerializer, OrderSerializer, CheckItemOrderSerializer
+from ..profiles.models import Order, OrderItem
 
 tags = ['Sellers']
 
@@ -135,3 +136,43 @@ class SellerProductsView(APIView):
             return Response({"message": "Access is denied"}, status=status.HTTP_403_FORBIDDEN)
         product.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SellerOrdersView(APIView):
+    serializer_class = OrderSerializer
+
+    @extend_schema(
+        operation_id="seller_orders_view",
+        summary="Seller Orders Fetch",
+        description="""
+        This endpoint returns all orders for a particular seller.
+        """,
+        tags=tags
+    )
+    def get(self, request):
+        seller = request.user.seller
+        orders = (Order.objects.filter(orderitems__product__seller=seller).distinct().order_by("-created_at"))
+        serializer = self.serializer_class(orders, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+class SellerOrderItemsView(APIView):
+    serializer_class = CheckItemOrderSerializer
+
+    @extend_schema(
+        operation_id="seller_order_items_view",
+        summary="Seller Items Order Fetch",
+        description="""
+        This endpoint returns all items order for a particular seller.
+        """,
+        tags=tags,
+
+    )
+    def get(self, request, **kwargs):
+        seller = request.user.seller
+        order = Order.objects.get_or_none(tx_ref=kwargs["tx_ref"])
+        if not order:
+            return Response(data={"message": "Order does not exist!"}, status=status.HTTP_404_NOT_FOUND)
+        order_items = OrderItem.objects.filter(order=order, product__seller=seller)
+        serializer = self.serializer_class(order_items, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
