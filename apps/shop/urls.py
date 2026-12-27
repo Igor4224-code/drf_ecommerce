@@ -1,6 +1,14 @@
 from django.urls import path
 
-from .views import CategoriesView, ProductsByCategoryView, ProductView, ProductsView, ProductsBySellerView
+from .views import (
+    CategoriesView,
+    ProductsByCategoryView,
+    ProductView,
+    ProductsView,
+    ProductsBySellerView,
+    CartView,
+    CheckoutView
+)
 
 urlpatterns = [
     path('categories/', CategoriesView.as_view()),
@@ -8,5 +16,7 @@ urlpatterns = [
     path('sellers/<slug:slug>/', ProductsBySellerView.as_view()),
     path('products/', ProductsView.as_view()),
     path('products/<slug:slug>/', ProductView.as_view()),
+    path('cart/', CartView.as_view()),
+    path('checkout/', CheckoutView.as_view()),
 ]
 

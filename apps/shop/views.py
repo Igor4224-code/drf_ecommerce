@@ -4,8 +4,16 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from .models import Category, Product
-from .serializers import CategorySerializer, ProductSerializer
 from ..sellers.models import Seller
+from ..profiles.models import OrderItem, ShippingAddress, Order
+from .serializers import (
+    CategorySerializer,
+    ProductSerializer,
+    OrderItemSerializer,
+    ToggleCartItemSerializer,
+    CheckoutSerializer,
+    OrderSerializer
+)
 
 tags = ["Shop"]
 
@@ -119,3 +127,115 @@ class ProductView(APIView):
             return Response(data={"message": "Product does not exist!"}, status=status.HTTP_404_NOT_FOUND)
         serializer = self.serializer_class(product)
         return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+class CartView(APIView):
+    serializer_class = OrderItemSerializer
+
+    @extend_schema(
+        summary="Cart Items Fetch",
+        description="""
+            This endpoint returns all items in a user cart.
+        """,
+        tags=tags,
+    )
+    def get(self, request, *args, **kwargs):
+        user = request.user
+        orderitems = OrderItem.objects.filter(user=user, order=None).select_related(
+            "product", "product__seller", "product__seller__user")
+        serializer = self.serializer_class(orderitems, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        summary="Toggle Item in cart",
+        description="""
+            This endpoint allows a user or guest to add/update/remove an item in cart.
+            If quantity is 0, the item is removed from cart
+        """,
+        tags=tags,
+        request=ToggleCartItemSerializer,
+    )
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        serializer = ToggleCartItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        quantity = data["quantity"]
+
+        product = Product.objects.select_related("seller", "seller__user").get_or_none(slug=data["slug"])
+        if not product:
+            return Response({"message": "No Product with that slug"}, status=status.HTTP_404_NOT_FOUND)
+        if quantity > product.in_stock:
+            return Response(
+                {
+                    "message": "Not enough products in stock",
+                    "available": product.in_stock,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        orderitem, created = OrderItem.objects.update_or_create(
+            user=user,
+            order=None,
+            product=product,
+            defaults={"quantity": quantity},
+        )
+        resp_message_substring = "Updated In"
+        status_code = status.HTTP_200_OK
+        if created:
+            status_code = status.HTTP_201_CREATED
+            resp_message_substring = "Added To"
+        if orderitem.quantity == 0:
+            resp_message_substring = "Removed From"
+            orderitem.delete()
+            data = None
+        if resp_message_substring != "Removed From":
+            serializer = self.serializer_class(orderitem)
+            data = serializer.data
+        return Response(data={"message": f"Item {resp_message_substring} Cart", "item": data}, status=status_code)
+
+
+class CheckoutView(APIView):
+    serializer_class = CheckoutSerializer
+
+    @extend_schema(
+        summary="Checkout",
+        description="""
+        This endpoint allows a user to create an order through which payment can then be made through.
+        """,
+        tags=tags,
+        request=CheckoutSerializer,
+    )
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        orderitems = OrderItem.objects.filter(user=user, order=None)
+        if not orderitems.exists():
+            return Response({"message": "No Items in Cart"}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        shipping_id = data.get("shipping_id")
+        # Получаем информацию о доставке на основе идентификатора доставки, введенного пользователем.
+        shipping = ShippingAddress.objects.get_or_none(id=shipping_id)
+        if not shipping:
+            return Response({"message": "No shipping address with that ID"}, status=status.HTTP_404_NOT_FOUND)
+
+        fields_to_update = [
+            "full_name",
+            "email",
+            "phone",
+            "address",
+            "city",
+            "country",
+            "zipcode",
+        ]
+        data = {}
+        for field in fields_to_update:
+            value = getattr(shipping, field)
+            data[field] = value
+
+        order = Order.objects.create(user=user, **data)
+        orderitems.update(order=order)
+
+        serializer = OrderSerializer(order)
+        return Response(data={"message": "Checkout Successful", "item": serializer.data}, status=status.HTTP_200_OK)
