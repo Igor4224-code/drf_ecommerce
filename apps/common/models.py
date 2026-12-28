@@ -30,6 +30,7 @@ class IsDeletedModel(BaseModel):
     deleted_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
+        ordering = ('-id',)
         abstract = True
 
     objects = IsDeletedManager()

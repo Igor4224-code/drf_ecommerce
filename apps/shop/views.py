@@ -1,4 +1,5 @@
 from drf_spectacular.utils import extend_schema
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
@@ -10,6 +11,7 @@ from .serializers import CategorySerializer, ProductSerializer, OrderItemSeriali
 from ..sellers.models import Seller
 from ..profiles.models import OrderItem, ShippingAddress, Order
 from ..shop.schema_examples import PRODUCT_PARAM_EXAMPLE
+from ..common.paginations import CustomPagination
 
 tags = ["Shop"]
 
@@ -124,27 +126,56 @@ class ProductsByCategoryView(APIView):
 #
 #         serializer = self.serializer_class(products, many=True)
 #         return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+
+# class ProductsView(APIView):
+#     serializer_class = ProductSerializer
+#
+#     @extend_schema(
+#         operation_id="all_products",
+#         summary="Product Fetch",
+#         description="""
+#             This endpoint returns all products.
+#         """,
+#         tags=tags,
+#         parameters=PRODUCT_PARAM_EXAMPLE,
+#     )
+#     def get(self, request, *args, **kwargs):
+#         products = Product.objects.select_related("category", "seller", "seller__user").all()
+#         filterset = ProductFilter(request.query_params, queryset=products)
+#         if filterset.is_valid():
+#             queryset = filterset.qs
+#             serializer = self.serializer_class(queryset, many=True)
+#             return Response(serializer.data)
+#         else:
+#             return Response(filterset.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
 class ProductsView(APIView):
     serializer_class = ProductSerializer
+    pagination_class = CustomPagination
 
     @extend_schema(
         operation_id="all_products",
         summary="Product Fetch",
         description="""
-            This endpoint returns all products.
+        This endpoint returns all products.
         """,
         tags=tags,
         parameters=PRODUCT_PARAM_EXAMPLE,
     )
     def get(self, request, *args, **kwargs):
         products = Product.objects.select_related("category", "seller", "seller__user").all()
-        filterset = ProductFilter(request.query_params, queryset=products)
+        filterset = ProductFilter(request.GET, queryset=products)
         if filterset.is_valid():
             queryset = filterset.qs
-            serializer = self.serializer_class(queryset, many=True)
-            return Response(serializer.data)
+            paginator = self.pagination_class()
+            paginated_queryset = paginator.paginate_queryset(queryset, request)
+            serializer = self.serializer_class(paginated_queryset, many=True)
+            return paginator.get_paginated_response(serializer.data)
         else:
             return Response(filterset.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 class ProductsBySellerView(APIView):
     serializer_clas = ProductSerializer
