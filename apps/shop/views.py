@@ -3,17 +3,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import status
 
+from .filters import ProductFilter
 from .models import Category, Product
+from .serializers import CategorySerializer, ProductSerializer, OrderItemSerializer, ToggleCartItemSerializer, \
+    CheckoutSerializer, OrderSerializer
 from ..sellers.models import Seller
 from ..profiles.models import OrderItem, ShippingAddress, Order
-from .serializers import (
-    CategorySerializer,
-    ProductSerializer,
-    OrderItemSerializer,
-    ToggleCartItemSerializer,
-    CheckoutSerializer,
-    OrderSerializer
-)
+from ..shop.schema_examples import PRODUCT_PARAM_EXAMPLE
 
 tags = ["Shop"]
 
@@ -70,22 +66,85 @@ class ProductsByCategoryView(APIView):
         return Response(data=serializer.data, status=status.HTTP_200_OK)
 
 
+# class ProductsView(APIView):
+#     serializer_class = ProductSerializer
+#
+#     @extend_schema(
+#         operation_id="all_products",
+#         summary="Product Fetch",
+#         description="""
+#             This endpoint returns all products.
+#         """,
+#         tags=tags,
+#         parameters=[
+#             OpenApiParameter(
+#                 name="max_price",
+#                 description="Filter products by MAX current price",
+#                 required=False,
+#                 type=OpenApiTypes.INT,
+#             ),
+#             OpenApiParameter(
+#                 name="min_price",
+#                 description="Filter products by MIN current price",
+#                 required=False,
+#                 type=OpenApiTypes.INT,
+#             ),
+#         ]
+#     )
+#     def get(self, request, *args, **kwargs):
+#         products = Product.objects.select_related("category", "seller", "seller__user").all()
+#
+#         # Получаем параметры как строки
+#         max_price_str = request.GET.get('max_price')
+#         min_price_str = request.GET.get('min_price')
+#
+#         # Преобразование и валидация
+#         try:
+#             max_price = int(max_price_str) if max_price_str else None
+#             min_price = int(min_price_str) if min_price_str else None
+#         except (ValueError, TypeError):
+#             return Response(
+#                 data={"message": "min_price и max_price должны быть целыми числами"},
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+#
+#         # Проверка логики: оба параметра заданы
+#         if max_price is not None and min_price is not None:
+#             if max_price <= min_price:
+#                 return Response(
+#                     data={"message": "Максимальная цена должна быть больше минимальной"},
+#                     status=status.HTTP_400_BAD_REQUEST
+#                 )
+#
+#         # Фильтрация (max_price/min_price — int или None)
+#         if max_price is not None:
+#             products = products.filter(price_current__lte=max_price)
+#         if min_price is not None:
+#             products = products.filter(price_current__gte=min_price)
+#
+#         serializer = self.serializer_class(products, many=True)
+#         return Response(data=serializer.data, status=status.HTTP_200_OK)
 class ProductsView(APIView):
     serializer_class = ProductSerializer
 
     @extend_schema(
         operation_id="all_products",
-        summary="Products Fetch",
+        summary="Product Fetch",
         description="""
-        This endpoint returns all products.
+            This endpoint returns all products.
         """,
-        tags=tags
+        tags=tags,
+        parameters=PRODUCT_PARAM_EXAMPLE,
     )
     def get(self, request, *args, **kwargs):
         products = Product.objects.select_related("category", "seller", "seller__user").all()
-        serializer = self.serializer_class(products, many=True)
-        return Response(data=serializer.data, status=status.HTTP_200_OK)
-
+        filterset = ProductFilter(request.query_params, queryset=products)
+        if filterset.is_valid():
+            queryset = filterset.qs
+            serializer = self.serializer_class(queryset, many=True)
+            return Response(serializer.data)
+        else:
+            return Response(filterset.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class ProductsBySellerView(APIView):
     serializer_clas = ProductSerializer

@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 
 from ..common.utils import set_dict_attr
+from ..common.permissions import IsOwner
 from .models import ShippingAddress, Order, OrderItem
 from .serializers import ProfileSerializer, ShippingAddressSerializer
 from ..shop.serializers import OrderSerializer, CheckItemOrderSerializer
@@ -63,6 +64,7 @@ class ProfileView(APIView):
 
 class ShippingAddressView(APIView):
     serializer_class = ShippingAddressSerializer
+    permission_classes = [IsOwner]
 
     @extend_schema(
         summary="Shipping Addresses Fetch",
@@ -97,6 +99,7 @@ class ShippingAddressView(APIView):
 
 class ShippingAddressViewID(APIView):
     serializer_class = ShippingAddressSerializer
+    permission_classes = [IsOwner]
 
     def get_object(self, user, shipping_id):
         try:
@@ -107,7 +110,7 @@ class ShippingAddressViewID(APIView):
         shipping_address = ShippingAddress.objects.get_or_none(user=user, id=shipping_uuid)
         if shipping_address is None:
             raise NotFound(detail={"message": "Shipping Address does not exist!"}, code=status.HTTP_404_NOT_FOUND)
-
+        self.check_object_permissions(self.request, shipping_address)
         return shipping_address
 
     @extend_schema(
@@ -157,6 +160,7 @@ class ShippingAddressViewID(APIView):
 
 class OrdersView(APIView):
     serializer_class = OrderSerializer
+    permission_classes = [IsOwner]
 
     @extend_schema(
         operation_id="orders_view",

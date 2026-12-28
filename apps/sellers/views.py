@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 
 from ..common.utils import set_dict_attr
+from ..common.permissions import IsSeller
 from .models import Seller
 from .serializers import SellerSerializer
 from ..shop.models import Category, Product
@@ -38,6 +39,7 @@ class SellersView(APIView):
 
 class SellerProductsView(APIView):
     serializer_class = ProductSerializer
+    permission_classes = [IsSeller]
 
     def get_object(self, slug):
         product = Product.objects.get_or_none(slug=slug)
@@ -140,6 +142,7 @@ class SellerProductsView(APIView):
 
 class SellerOrdersView(APIView):
     serializer_class = OrderSerializer
+    permission_classes = [IsSeller]
 
     @extend_schema(
         operation_id="seller_orders_view",
@@ -158,6 +161,7 @@ class SellerOrdersView(APIView):
 
 class SellerOrderItemsView(APIView):
     serializer_class = CheckItemOrderSerializer
+    permission_classes = [IsSeller]
 
     @extend_schema(
         operation_id="seller_order_items_view",
